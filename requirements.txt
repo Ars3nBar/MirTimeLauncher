@@ -1,5 +1,5 @@
 customtkinter==5.2.2
 minecraft-launcher-lib==6.5
 requests==2.32.3
-Pillow==11.0.0
-pyinstaller==6.11.1
+psutil==6.1.0
+pyinstaller==6.11.0
