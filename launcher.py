@@ -1,587 +1,576 @@
 import os
-import io
+import sys
 import json
-import math
-import random
-import shutil
-import zipfile
+import time
+import socket
 import threading
 import subprocess
 import webbrowser
-from tkinter import filedialog
-import requests
-from PIL import Image
+import psutil
 import customtkinter as ctk
 import minecraft_launcher_lib as mclib
 
-SERVERS = {
-    "🇷🇺 РФ и СНГ • mc.mir-time.ru": "mc.mir-time.ru",
-    "🇪🇺 Европа • eu.mir-time.ru": "eu.mir-time.ru"
-}
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("blue")
 
-LINKS = {
-    "site": "https://don.mir-time.ru",
-    "tg": "https://t.me/mirtime_minecraft",
-    "vk": "https://vk.ru/club241998844",
-    "ds": "https://discord.gg/4c2ag4cwQU"
-}
+APP_TITLE = "MIR-TIME LAUNCHER • OFFICIAL CLIENT"
+MC_VERSION = "1.21.4"
+SERVER_IP = "mc.mir-time.ru"
+SERVER_PORT = 25565
+SITE_URL = "https://mir-time.ru"
+VK_URL = "https://vk.ru"
+DS_URL = "https://discord.gg"
+TG_URL = "https://t.me"
 
-LOGO_URL = "https://cdn.easydonate.ru/images/logos/51/f9/51f99e29b0c19282f2240918ac7747e26f03691620a260b19539bf71645d92ec.png"
+GAME_DIR = os.path.join(os.getenv("APPDATA", os.path.expanduser("~")), ".mirtime")
+CONFIG_PATH = os.path.join(GAME_DIR, "launcher_config.json")
 
-BASE_DIR = os.path.join(os.getenv("APPDATA"), ".mirtime")
-CONFIG_PATH = os.path.join(BASE_DIR, "launcher_config.json")
 
-PROFILES = {
-    "1.21.4": {
-        "label": "⚡ 1.21.4 + MTVisuals",
-        "sub": "Рекомендуемая • Сборка с фирменными визуалами",
-        "mc_version": "1.21.4",
-        "folder": os.path.join(BASE_DIR, "1.21.4"),
-        "core_mods": [
-            {
-                "name": "MTVisuals-1.0.0.jar",
-                "title": "MTVisuals (Фирменные визуалы)",
-                "zip_url": "https://github.com",
-                "jar_inside": "MTVisuals-1.0.0.jar"
-            },
-            {"name": "fabric-api-1.21.4.jar", "title": "Fabric API", "modrinth_slug": "fabric-api", "mc": "1.21.4"},
-            {"name": "sodium-1.21.4.jar", "title": "Sodium (Буст FPS)", "modrinth_slug": "sodium", "mc": "1.21.4"}
-        ]
-    },
-    "1.21.11": {
-        "label": "🚀 1.21.11 Fabric",
-        "sub": "Новое ядро • Чистая оптимизированная сборка",
-        "mc_version": "1.21.11",
-        "folder": os.path.join(BASE_DIR, "1.21.11"),
-        "core_mods": [
-            {"name": "fabric-api-1.21.11.jar", "title": "Fabric API", "modrinth_slug": "fabric-api", "mc": "1.21.11"},
-            {"name": "sodium-1.21.11.jar", "title": "Sodium (Буст FPS)", "modrinth_slug": "sodium", "mc": "1.21.11"}
-        ]
-    }
-}
-
-OPTIONAL_MODS = [
-    {"id": "plasmovoice", "title": "Plasmo Voice (Голосовой чат)", "slug": "plasmo-voice"},
-    {"id": "iris", "title": "Iris Shaders (Шейдеры)", "slug": "iris"},
-    {"id": "lithium", "title": "Lithium (Оптимизация FPS)", "slug": "lithium"},
-    {"id": "appleskin", "title": "AppleSkin (Индикатор еды)", "slug": "appleskin"},
-    {"id": "modmenu", "title": "Mod Menu (Меню модов)", "slug": "modmenu"}
-]
-
-def load_cfg():
-    os.makedirs(BASE_DIR, exist_ok=True)
-    if os.path.exists(CONFIG_PATH):
-        try:
-            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "username": "Player",
-        "ram_gb": 4,
-        "profile_key": "1.21.4",
-        "server_label": "🇷🇺 РФ и СНГ • mc.mir-time.ru",
-        "auto_connect": True,
-        "optional_mods": {"plasmovoice": True, "iris": False, "lithium": True, "appleskin": True, "modmenu": True}
-    }
-
-def save_cfg(data):
-    os.makedirs(BASE_DIR, exist_ok=True)
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-def download_modrinth_latest(slug, mc_ver, dest_path):
-    api = f"https://modrinth.com{slug}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22{mc_ver}%22%5D"
-    r = requests.get(api, timeout=15)
-    if r.status_code == 200 and r.json():
-        versions = r.json()
-        first_ver = next(iter(versions), None)
-        if first_ver:
-            files = first_ver.get("files", [])
-            first_file = next(iter(files), None)
-            if first_file and "url" in first_file:
-                with requests.get(first_file.get("url"), stream=True, timeout=30) as resp:
-                    resp.raise_for_status()
-                    with open(dest_path, "wb") as out:
-                        for chunk in resp.iter_content(chunk_size=65536):
-                            out.write(chunk)
-                return True
-    return False
 class MirTimeLauncher(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.cfg = load_cfg()
-        self.selected_profile = self.cfg.get("profile_key", "1.21.4")
-        if self.selected_profile not in PROFILES:
-            self.selected_profile = "1.21.4"
 
-        self.anim_phase = 0.0
-        self.target_progress = 0.0
-        self.current_progress = 0.0
-        self.last_loaded_nick = ""
-        self._drag_x = 0
-        self._drag_y = 0
+        self.title(APP_TITLE)
+        self.geometry("1180x720")
+        self.minsize(980, 620)
+        self.configure(fg_color="#090D16")
 
-        ctk.set_appearance_mode("dark")
-        self.title("MIR-TIME LAUNCHER")
-        self.geometry("900x610")
-        self.overrideredirect(True)
-        self.configure(fg_color="#04070F")
+        os.makedirs(GAME_DIR, exist_ok=True)
+        self.cfg = self.load_config()
+        self.is_launching = False
 
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        self.geometry(f"900x610+{(sw - 900) // 2}+{(sh - 610) // 2}")
+        self.grid_columnconfigure(0, weight=0)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
 
-        # Внешний неоновый корпус
-        self.outer = ctk.CTkFrame(self, fg_color="#060B17", corner_radius=20, border_width=2, border_color="#0055FF")
-        self.outer.pack(fill="both", expand=True, padx=2, pady=2)
+        self.build_sidebar()
+        self.build_pages()
+        self.select_tab("play")
 
-        # Кастомная верхняя панель (Titlebar)
-        self.titlebar = ctk.CTkFrame(self.outer, height=58, fg_color="#0A1226", corner_radius=15, border_width=1, border_color="#152342")
-        self.titlebar.pack(fill="x", padx=14, pady=(12, 6))
-        self.titlebar.bind("<Button-1>", self._start_move)
-        self.titlebar.bind("<B1-Motion>", self._on_move)
+        threading.Thread(target=self.ping_server_loop, daemon=True).start()
 
-        self.logo_icon_lbl = ctk.CTkLabel(self.titlebar, text="⚡", font=("Segoe UI", 24, "bold"), text_color="#00E5FF")
-        self.logo_icon_lbl.pack(side="left", padx=(16, 8), pady=10)
+    def load_config(self):
+        default = {
+            "username": "Player",
+            "ram_mb": 4096,
+            "fullscreen_game": False,
+            "auto_connect": True,
+            "use_fabric": True
+        }
+        if os.path.exists(CONFIG_PATH):
+            try:
+                with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    default.update(data)
+            except Exception:
+                pass
+        return default
 
-        title_box = ctk.CTkFrame(self.titlebar, fg_color="transparent")
-        title_box.pack(side="left", pady=6)
-        t1 = ctk.CTkLabel(title_box, text="MIR-TIME LAUNCHER", font=("Segoe UI", 18, "bold"), text_color="#00E5FF")
-        t1.pack(anchor="w")
-        t2 = ctk.CTkLabel(title_box, text="CYBER ANARCHY EDITION • 1.21.4 — 1.21.11", font=("Segoe UI", 10, "bold"), text_color="#64748B")
-        t2.pack(anchor="w")
-        for w in (title_box, t1, t2):
-            w.bind("<Button-1>", self._start_move)
-            w.bind("<B1-Motion>", self._on_move)
+    def save_config(self):
+        try:
+            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(self.cfg, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
 
-        self.online_badge = ctk.CTkLabel(
-            self.titlebar, text="● Пинг сервера...", font=("Segoe UI", 12, "bold"),
-            fg_color="#0E1A36", corner_radius=10, padx=12, pady=5, text_color="#00FF66"
+    def build_sidebar(self):
+        self.sidebar = ctk.CTkFrame(self, width=250, corner_radius=0, fg_color="#0D1322")
+        self.sidebar.grid(row=0, column=0, sticky="nsew")
+        self.sidebar.grid_rowconfigure(6, weight=1)
+
+        logo = ctk.CTkLabel(
+            self.sidebar,
+            text="⚡ MIR-TIME",
+            font=ctk.CTkFont(family="Segoe UI", size=26, weight="bold"),
+            text_color="#00E5FF"
         )
-        self.online_badge.pack(side="left", padx=18)
+        logo.grid(row=0, column=0, padx=24, pady=(28, 4), sticky="w")
 
-        ctk.CTkButton(
-            self.titlebar, text="✕", width=36, height=32, corner_radius=10,
-            fg_color="#162240", hover_color="#E11D48", font=("Segoe UI", 14, "bold"),
-            command=self.destroy
-        ).pack(side="right", padx=(4, 12))
-
-        ctk.CTkButton(
-            self.titlebar, text="—", width=36, height=32, corner_radius=10,
-            fg_color="#162240", hover_color="#253663", font=("Segoe UI", 14, "bold"),
-            command=self.iconify
-        ).pack(side="right", padx=4)
-
-        # Панель навигации и соцсетей (Сайт, ТГ, ВК, Discord)
-        nav_bar = ctk.CTkFrame(self.outer, height=42, fg_color="#0A1226", corner_radius=13, border_width=1, border_color="#152342")
-        nav_bar.pack(fill="x", padx=14, pady=4)
-
-        ctk.CTkButton(
-            nav_bar, text="🌐 Сайт и Донат", width=165, height=30, corner_radius=9,
-            fg_color="#0055FF", hover_color="#0040C1", font=("Segoe UI", 12, "bold"),
-            command=lambda: webbrowser.open(LINKS.get("site"))
-        ).pack(side="left", padx=(10, 6), pady=6)
-
-        ctk.CTkButton(
-            nav_bar, text="✈ Telegram", width=130, height=30, corner_radius=9,
-            fg_color="#0284C7", hover_color="#0369A1", font=("Segoe UI", 12, "bold"),
-            command=lambda: webbrowser.open(LINKS.get("tg"))
-        ).pack(side="left", padx=5, pady=6)
-
-        ctk.CTkButton(
-            nav_bar, text="💙 ВКонтакте", width=130, height=30, corner_radius=9,
-            fg_color="#1D4ED8", hover_color="#1E40AF", font=("Segoe UI", 12, "bold"),
-            command=lambda: webbrowser.open(LINKS.get("vk"))
-        ).pack(side="left", padx=5, pady=6)
-
-        ctk.CTkButton(
-            nav_bar, text="💬 Discord", width=130, height=30, corner_radius=9,
-            fg_color="#4F46E5", hover_color="#4338CA", font=("Segoe UI", 12, "bold"),
-            command=lambda: webbrowser.open(LINKS.get("ds"))
-        ).pack(side="left", padx=5, pady=6)
-
-        ctk.CTkLabel(nav_bar, text="don.mir-time.ru", font=("Segoe UI", 12, "bold"), text_color="#00E5FF").pack(side="right", padx=14)
-
-        # Вкладки
-        self.tabs = ctk.CTkTabview(
-            self.outer, width=870, height=350, corner_radius=15,
-            fg_color="#0A1226", segmented_button_fg_color="#060B17",
-            segmented_button_selected_color="#0055FF", segmented_button_selected_hover_color="#0040C1",
-            segmented_button_unselected_color="#0E1A36", border_width=1, border_color="#152342"
+        sub = ctk.CTkLabel(
+            self.sidebar,
+            text="ANARCHY • JAVA 1.21.4+",
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text_color="#4E658A"
         )
-        self.tabs.pack(padx=14, pady=4)
-        self.tab_play = self.tabs.add("🎮 Главная и Сборка")
-        self.tab_mods = self.tabs.add("🧩 Менеджер модов")
+        sub.grid(row=1, column=0, padx=24, pady=(0, 24), sticky="w")
 
-        self.build_play_tab()
-        self.build_mods_tab()
-        # Нижняя панель с анимированным прогресс-баром
-        self.footer = ctk.CTkFrame(self.outer, height=120, fg_color="#0A1226", corner_radius=15, border_width=1, border_color="#152342")
-        self.footer.pack(fill="x", padx=14, pady=(6, 12))
+        self.nav_buttons = {}
+        tabs = [
+            ("play", "🎮   Играть"),
+            ("ai", "🤖   ИИ-Ассистент"),
+            ("settings", "⚙   Настройки ОЗУ"),
+            ("rules", "📜   Правила и Ссылки")
+        ]
+        for idx, (key, label) in enumerate(tabs, start=2):
+            btn = ctk.CTkButton(
+                self.sidebar,
+                text=label,
+                height=44,
+                corner_radius=10,
+                anchor="w",
+                font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+                fg_color="transparent",
+                text_color="#B0C4DE",
+                hover_color="#16213A",
+                command=lambda k=key: self.select_tab(k)
+            )
+            btn.grid(row=idx, column=0, padx=16, pady=6, sticky="ew")
+            self.nav_buttons[key] = btn
 
-        self.status_lbl = ctk.CTkLabel(
-            self.footer, text="Готов к запуску! Выберите версию и нажмите ИГРАТЬ.",
-            font=("Segoe UI", 13), text_color="#CBD5E1"
+        status_card = ctk.CTkFrame(self.sidebar, corner_radius=12, fg_color="#11192C")
+        status_card.grid(row=7, column=0, padx=16, pady=16, sticky="ew")
+
+        self.lbl_server_status = ctk.CTkLabel(
+            status_card,
+            text="● Проверка сервера...",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#FFD700"
         )
-        self.status_lbl.place(x=18, y=10)
+        self.lbl_server_status.pack(anchor="w", padx=14, pady=(10, 2))
 
-        self.percent_lbl = ctk.CTkLabel(
-            self.footer, text="0%", font=("Segoe UI", 15, "bold"), text_color="#00FF66"
+        self.lbl_server_ip = ctk.CTkLabel(
+            status_card,
+            text=f"IP: {SERVER_IP}",
+            font=ctk.CTkFont(size=11),
+            text_color="#8FA8C8"
         )
-        self.percent_lbl.place(x=805, y=9)
+        self.lbl_server_ip.pack(anchor="w", padx=14, pady=(0, 10))
 
-        self.progress = ctk.CTkProgressBar(
-            self.footer, width=834, height=14, corner_radius=7,
-            progress_color="#00FF66", fg_color="#050811"
+        btn_fs = ctk.CTkButton(
+            self.sidebar,
+            text="⛶  На весь экран",
+            height=34,
+            corner_radius=8,
+            fg_color="#152038",
+            hover_color="#1E2E50",
+            text_color="#00E5FF",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.toggle_window_fullscreen
         )
-        self.progress.set(0)
-        self.progress.place(x=18, y=38)
+        btn_fs.grid(row=8, column=0, padx=16, pady=(0, 20), sticky="ew")
 
-        self.play_btn = ctk.CTkButton(
-            self.footer, text="▶  ИГРАТЬ НА MIR-TIME", width=834, height=48, corner_radius=12,
-            font=("Segoe UI", 18, "bold"), fg_color="#00C853", hover_color="#00E676", text_color="#04180E",
+    def toggle_window_fullscreen(self):
+        is_fs = self.attributes("-fullscreen")
+        self.attributes("-fullscreen", not is_fs)
+    def build_pages(self):
+        self.pages = {}
+
+        # === СТРАНИЦА 1: ИГРАТЬ ===
+        p_play = ctk.CTkFrame(self, corner_radius=0, fg_color="#090D16")
+        p_play.grid_columnconfigure(0, weight=1)
+        p_play.grid_rowconfigure(1, weight=1)
+        self.pages["play"] = p_play
+
+        hero = ctk.CTkFrame(p_play, corner_radius=16, fg_color="#0F172A", border_width=1, border_color="#1E2D4A")
+        hero.grid(row=0, column=0, padx=30, pady=(28, 18), sticky="ew")
+
+        ctk.CTkLabel(
+            hero,
+            text="ДОБРО ПОЖАЛОВАТЬ НА MIR-TIME ANARCHY",
+            font=ctk.CTkFont(size=22, weight="bold"),
+            text_color="#FFFFFF"
+        ).pack(anchor="w", padx=24, pady=(20, 6))
+
+        ctk.CTkLabel(
+            hero,
+            text="• Кастомные предметы, талисманы и скупщик 24/7  • Умная защита MT-AI v4.0  • Честная анархия без лагов",
+            font=ctk.CTkFont(size=13),
+            text_color="#94A3B8"
+        ).pack(anchor="w", padx=24, pady=(0, 18))
+
+        news = ctk.CTkFrame(p_play, corner_radius=16, fg_color="#0D1322", border_width=1, border_color="#18243C")
+        news.grid(row=1, column=0, padx=30, pady=8, sticky="nsew")
+
+        ctk.CTkLabel(
+            news,
+            text="🔥 АКТУАЛЬНОЕ ОБНОВЛЕНИЕ СЕЗОНА:",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color="#00E5FF"
+        ).pack(anchor="w", padx=22, pady=(18, 8))
+
+        news_text = (
+            "1. Скупщик (/buyer) обновлён: добавлены 48 статичных ресурсов шахты и точечная авто-скупка.\n"
+            "2. На сайте don.mir-time.ru снижены цены в 3–4 раза — привилегии от 9 ₽ навсегда!\n"
+            "3. Запущена новая система статистики (/stats) и Топ-10 лучших PvP-игроков сервера.\n"
+            "4. Встроенный ИИ-ассистент в лаунчере поможет настроить FPS и ответит на любой вопрос."
+        )
+        ctk.CTkLabel(
+            news,
+            text=news_text,
+            justify="left",
+            font=ctk.CTkFont(size=13),
+            text_color="#CBD5E1"
+        ).pack(anchor="w", padx=22, pady=6)
+
+        bottom = ctk.CTkFrame(p_play, corner_radius=16, fg_color="#0F172A", border_width=1, border_color="#1E2D4A")
+        bottom.grid(row=2, column=0, padx=30, pady=(18, 28), sticky="ew")
+        bottom.grid_columnconfigure(1, weight=1)
+
+        self.entry_nick = ctk.CTkEntry(
+            bottom,
+            width=230,
+            height=48,
+            corner_radius=10,
+            placeholder_text="Ваш игровой ник",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            fg_color="#090D16",
+            border_color="#0055FF"
+        )
+        self.entry_nick.insert(0, self.cfg.get("username", "Player"))
+        self.entry_nick.grid(row=0, column=0, padx=(20, 16), pady=20)
+
+        prog_box = ctk.CTkFrame(bottom, fg_color="transparent")
+        prog_box.grid(row=0, column=1, padx=8, pady=16, sticky="ew")
+        prog_box.grid_columnconfigure(0, weight=1)
+
+        self.lbl_progress = ctk.CTkLabel(
+            prog_box,
+            text="Готов к быстрому запуску Minecraft 1.21.4",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#00E5FF"
+        )
+        self.lbl_progress.grid(row=0, column=0, sticky="w", pady=(0, 6))
+
+        self.progress_bar = ctk.CTkProgressBar(prog_box, height=12, corner_radius=6, progress_color="#00FF66")
+        self.progress_bar.set(0)
+        self.progress_bar.grid(row=1, column=0, sticky="ew")
+
+        self.btn_play = ctk.CTkButton(
+            bottom,
+            text="▶  ИГРАТЬ",
+            width=210,
+            height=52,
+            corner_radius=12,
+            font=ctk.CTkFont(size=17, weight="bold"),
+            fg_color="#0055FF",
+            hover_color="#0044CC",
+            text_color="#FFFFFF",
             command=self.start_launch_thread
         )
-        self.play_btn.place(x=18, y=60)
+        self.btn_play.grid(row=0, column=2, padx=(16, 20), pady=20)
+        # === СТРАНИЦА 2: ИИ-АССИСТЕНТ ===
+        p_ai = ctk.CTkFrame(self, corner_radius=0, fg_color="#090D16")
+        p_ai.grid_columnconfigure(0, weight=1)
+        p_ai.grid_rowconfigure(1, weight=1)
+        self.pages["ai"] = p_ai
 
-        self.load_brand_logo()
-        self.animate_ui()
-        self.refresh_server_status()
-        self.refresh_skin_avatar()
+        ctk.CTkLabel(
+            p_ai,
+            text="🤖 MIR-TIME AI ASSISTANT — Умный помощник игрока",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#00E5FF"
+        ).grid(row=0, column=0, padx=30, pady=(26, 12), sticky="w")
 
-    def build_play_tab(self):
-        # Левая карточка профиля со скином
-        profile_card = ctk.CTkFrame(self.tab_play, width=245, height=280, corner_radius=15, fg_color="#070D1C", border_width=1, border_color="#152342")
-        profile_card.place(x=10, y=8)
-
-        self.avatar_lbl = ctk.CTkLabel(profile_card, text="🧑", font=("Segoe UI", 50), width=104, height=104, fg_color="#0E1A36", corner_radius=18)
-        self.avatar_lbl.place(x=70, y=18)
-
-        ctk.CTkLabel(profile_card, text="Игровой никнейм:", font=("Segoe UI", 12, "bold"), text_color="#94A3B8").place(x=20, y=132)
-        self.user_entry = ctk.CTkEntry(profile_card, width=205, height=38, font=("Segoe UI", 14, "bold"), fg_color="#04070F", border_color="#0055FF")
-        self.user_entry.insert(0, self.cfg.get("username", "Player"))
-        self.user_entry.place(x=20, y=156)
-        self.user_entry.bind("<FocusOut>", lambda e: self.refresh_skin_avatar())
-
-        ctk.CTkButton(
-            profile_card, text="🔄 Обновить превью скина", width=205, height=34, font=("Segoe UI", 12, "bold"),
-            fg_color="#152342", hover_color="#1F3461", command=self.refresh_skin_avatar
-        ).place(x=20, y=208)
-
-        # Правая панель выбора версии и настроек
-        right_card = ctk.CTkFrame(self.tab_play, width=590, height=280, corner_radius=15, fg_color="#070D1C", border_width=1, border_color="#152342")
-        right_card.place(x=265, y=8)
-
-        ctk.CTkLabel(right_card, text="Выберите версию клиента:", font=("Segoe UI", 13, "bold"), text_color="#E2E8F0").place(x=18, y=12)
-
-        # Две интерактивные карточки версий (1.21.4 + MTVisuals и 1.21.11)
-        self.ver_cards = {}
-        ver_keys = list(PROFILES.keys())
-        for idx, key in enumerate(ver_keys):
-            p_info = PROFILES.get(key)
-            card = ctk.CTkFrame(
-                right_card, width=270, height=68, corner_radius=12,
-                fg_color="#0E1A36", border_width=2, border_color="#0055FF"
-            )
-            card.place(x=18 + idx * 284, y=38)
-
-            l1 = ctk.CTkLabel(card, text=p_info.get("label"), font=("Segoe UI", 14, "bold"), text_color="#00E5FF")
-            l1.place(x=12, y=10)
-            l2 = ctk.CTkLabel(card, text=p_info.get("sub"), font=("Segoe UI", 10), text_color="#94A3B8")
-            l2.place(x=12, y=36)
-
-            for w in (card, l1, l2):
-                w.bind("<Button-1>", lambda e, k=key: self.select_profile(k))
-            self.ver_cards[key] = card
-
-        self.update_version_cards_style()
-
-        # Шлюз и ОЗУ
-        ctk.CTkLabel(right_card, text="Шлюз подключения:", font=("Segoe UI", 12, "bold"), text_color="#94A3B8").place(x=18, y=116)
-        self.server_box = ctk.CTkOptionMenu(
-            right_card, width=270, height=36, font=("Segoe UI", 12, "bold"),
-            values=list(SERVERS.keys()), fg_color="#0E1A36", button_color="#1F3461"
+        self.ai_chat_box = ctk.CTkTextbox(
+            p_ai,
+            corner_radius=14,
+            fg_color="#0D1322",
+            text_color="#E2E8F0",
+            font=ctk.CTkFont(size=13),
+            wrap="word"
         )
-        saved_srv = self.cfg.get("server_label", "🇷🇺 РФ и СНГ • mc.mir-time.ru")
-        if saved_srv in SERVERS:
-            self.server_box.set(saved_srv)
-        self.server_box.place(x=18, y=140)
+        self.ai_chat_box.grid(row=1, column=0, padx=30, pady=8, sticky="nsew")
+        self.ai_chat_box.insert("end", "🤖 MirTime AI: Привет! Я встроенный ассистент сервера Mir-Time.\nСпроси меня о чём угодно: про команды (/buyer, /stats, /bp), повышение FPS, вылеты или донат!\n\n")
+        self.ai_chat_box.configure(state="disabled")
 
-        self.ram_label = ctk.CTkLabel(right_card, text=f"Выделение ОЗУ: {self.cfg.get('ram_gb', 4)} ГБ", font=("Segoe UI", 12, "bold"), text_color="#00FF66")
-        self.ram_label.place(x=302, y=116)
+        quick_ai = ctk.CTkFrame(p_ai, fg_color="transparent")
+        quick_ai.grid(row=2, column=0, padx=30, pady=(6, 4), sticky="ew")
+        for q in ["Как поднять FPS?", "Команды сервера", "Как работает скупщик?", "Где купить донат?"]:
+            ctk.CTkButton(
+                quick_ai,
+                text=q,
+                height=30,
+                corner_radius=8,
+                fg_color="#152038",
+                hover_color="#1F3054",
+                font=ctk.CTkFont(size=12),
+                command=lambda text=q: self.ask_ai(text)
+            ).pack(side="left", padx=(0, 8))
 
-        self.ram_slider = ctk.CTkSlider(
-            right_card, from_=2, to=16, number_of_steps=14, width=270,
-            progress_color="#00FF66", button_color="#00E5FF",
-            command=lambda v: self.ram_label.configure(text=f"Выделение ОЗУ: {int(v)} ГБ")
+        ai_input_row = ctk.CTkFrame(p_ai, fg_color="transparent")
+        ai_input_row.grid(row=3, column=0, padx=30, pady=(8, 26), sticky="ew")
+        ai_input_row.grid_columnconfigure(0, weight=1)
+
+        self.entry_ai = ctk.CTkEntry(
+            ai_input_row,
+            height=44,
+            corner_radius=10,
+            placeholder_text="Напишите вопрос ИИ-ассистенту..."
         )
-        self.ram_slider.set(self.cfg.get("ram_gb", 4))
-        self.ram_slider.place(x=302, y=148)
-
-        self.auto_var = ctk.BooleanVar(value=self.cfg.get("auto_connect", True))
-        ctk.CTkCheckBox(
-            right_card, text="Сразу заходить на сервер при запуске клиента",
-            variable=self.auto_var, font=("Segoe UI", 13), text_color="#E2E8F0", fg_color="#0055FF"
-        ).place(x=18, y=188)
+        self.entry_ai.grid(row=0, column=0, padx=(0, 12), sticky="ew")
+        self.entry_ai.bind("<Return>", lambda e: self.ask_ai(self.entry_ai.get()))
 
         ctk.CTkButton(
-            right_card, text="📂 Папка сборки", width=270, height=36, font=("Segoe UI", 13, "bold"),
-            fg_color="#152342", hover_color="#1F3461", command=self.open_game_folder
-        ).place(x=18, y=228)
+            ai_input_row,
+            text="Спросить",
+            width=130,
+            height=44,
+            corner_radius=10,
+            fg_color="#0055FF",
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=lambda: self.ask_ai(self.entry_ai.get())
+        ).grid(row=0, column=1)
+
+        # === СТРАНИЦА 3: НАСТРОЙКИ ===
+        p_set = ctk.CTkFrame(self, corner_radius=0, fg_color="#090D16")
+        p_set.grid_columnconfigure(0, weight=1)
+        self.pages["settings"] = p_set
+
+        ctk.CTkLabel(
+            p_set,
+            text="⚙ НАСТРОЙКИ КЛИЕНТА И ОПТИМИЗАЦИЯ",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#00E5FF"
+        ).grid(row=0, column=0, padx=30, pady=(26, 18), sticky="w")
+
+        card_ram = ctk.CTkFrame(p_set, corner_radius=14, fg_color="#0D1322")
+        card_ram.grid(row=1, column=0, padx=30, pady=8, sticky="ew")
+
+        total_ram = max(4096, int(psutil.virtual_memory().total / (1024 * 1024)))
+        max_slider = min(16384, total_ram)
+
+        self.lbl_ram = ctk.CTkLabel(
+            card_ram,
+            text=f"Выделено оперативной памяти (RAM): {self.cfg['ram_mb']} МБ",
+            font=ctk.CTkFont(size=14, weight="bold")
+        )
+        self.lbl_ram.pack(anchor="w", padx=20, pady=(16, 8))
+
+        self.slider_ram = ctk.CTkSlider(
+            card_ram,
+            from_=2048,
+            to=max_slider,
+            number_of_steps=(max_slider - 2048) // 512,
+            command=self.on_ram_change
+        )
+        self.slider_ram.set(min(max_slider, self.cfg["ram_mb"]))
+        self.slider_ram.pack(fill="x", padx=20, pady=(0, 18))
+
+        self.sw_fabric = ctk.CTkSwitch(
+            p_set,
+            text="Запускать оптимизированный профиль Fabric 1.21.4 (если установлен)",
+            font=ctk.CTkFont(size=13),
+            command=self.save_switches
+        )
+        if self.cfg.get("use_fabric", True): self.sw_fabric.select()
+        self.sw_fabric.grid(row=2, column=0, padx=30, pady=10, sticky="w")
+
+        self.sw_autoconnect = ctk.CTkSwitch(
+            p_set,
+            text=f"Автоматически подключаться к серверу {SERVER_IP} при запуске",
+            font=ctk.CTkFont(size=13),
+            command=self.save_switches
+        )
+        if self.cfg.get("auto_connect", True): self.sw_autoconnect.select()
+        self.sw_autoconnect.grid(row=3, column=0, padx=30, pady=10, sticky="w")
+
+        self.sw_fs = ctk.CTkSwitch(
+            p_set,
+            text="Запускать Minecraft в полноэкранном режиме",
+            font=ctk.CTkFont(size=13),
+            command=self.save_switches
+        )
+        if self.cfg.get("fullscreen_game", False): self.sw_fs.select()
+        self.sw_fs.grid(row=4, column=0, padx=30, pady=10, sticky="w")
 
         ctk.CTkButton(
-            right_card, text="🧩 Настроить моды", width=270, height=36, font=("Segoe UI", 13, "bold"),
-            fg_color="#0E1A36", hover_color="#152342", border_width=1, border_color="#00E5FF", text_color="#00E5FF",
-            command=lambda: self.tabs.set("🧩 Менеджер модов")
-        ).place(x=302, y=228)
+            p_set,
+            text="📂  Открыть папку клиента (.mirtime)",
+            width=260,
+            height=42,
+            corner_radius=10,
+            fg_color="#152038",
+            hover_color="#1E2E50",
+            command=lambda: subprocess.Popen(f'explorer "{GAME_DIR}"')
+        ).grid(row=5, column=0, padx=30, pady=24, sticky="w")
 
-    def select_profile(self, key):
-        self.selected_profile = key
-        self.update_version_cards_style()
-        self.refresh_custom_mods_list()
+        # === СТРАНИЦА 4: ПРАВИЛА И ССЫЛКИ ===
+        p_rules = ctk.CTkFrame(self, corner_radius=0, fg_color="#090D16")
+        p_rules.grid_columnconfigure(0, weight=1)
+        self.pages["rules"] = p_rules
 
-    def update_version_cards_style(self):
-        for k, card in self.ver_cards.items():
-            if k == self.selected_profile:
-                card.configure(fg_color="#102247", border_color="#00FF66")
+        ctk.CTkLabel(
+            p_rules,
+            text="📜 ОФИЦИАЛЬНЫЕ РЕСУРСЫ ПРОЕКТА MIR-TIME",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#00E5FF"
+        ).grid(row=0, column=0, padx=30, pady=(26, 18), sticky="w")
+
+        links = [
+            ("🛒  Сайт автодоната (don.mir-time.ru)", SITE_URL, "#00C853"),
+            ("💬  Группа ВКонтакте (vk.ru/club241998844)", VK_URL, "#0055FF"),
+            ("🎧  Официальный Discord-сервер", DS_URL, "#5865F2"),
+            ("✈  Telegram-канал новостей", TG_URL, "#0088CC")
+        ]
+        for idx, (text, url, col) in enumerate(links, start=1):
+            ctk.CTkButton(
+                p_rules,
+                text=text,
+                height=48,
+                corner_radius=12,
+                fg_color=col,
+                font=ctk.CTkFont(size=14, weight="bold"),
+                command=lambda u=url: webbrowser.open(u)
+            ).grid(row=idx, column=0, padx=30, pady=8, sticky="ew")
+    def select_tab(self, key):
+        for k, frame in self.pages.items():
+            if k == key:
+                frame.grid(row=0, column=1, sticky="nsew")
+                self.nav_buttons[k].configure(fg_color="#0055FF", text_color="#FFFFFF")
             else:
-                card.configure(fg_color="#0A1226", border_color="#1E2F57")
+                frame.grid_forget()
+                self.nav_buttons[k].configure(fg_color="transparent", text_color="#B0C4DE")
 
-    def build_mods_tab(self):
-        left = ctk.CTkFrame(self.tab_mods, width=410, height=280, corner_radius=15, fg_color="#070D1C", border_width=1, border_color="#152342")
-        left.place(x=10, y=8)
+    def on_ram_change(self, val):
+        mb = int(val)
+        self.cfg["ram_mb"] = mb
+        self.lbl_ram.configure(text=f"Выделено оперативной памяти (RAM): {mb} МБ")
+        self.save_config()
 
-        ctk.CTkLabel(left, text="Дополнительные моды (Modrinth):", font=("Segoe UI", 14, "bold"), text_color="#00E5FF").place(x=16, y=12)
+    def save_switches(self):
+        self.cfg["use_fabric"] = bool(self.sw_fabric.get())
+        self.cfg["auto_connect"] = bool(self.sw_autoconnect.get())
+        self.cfg["fullscreen_game"] = bool(self.sw_fs.get())
+        self.save_config()
 
-        self.opt_vars = {}
-        saved_opt = self.cfg.get("optional_mods", {})
-        for idx, m in enumerate(OPTIONAL_MODS):
-            var = ctk.BooleanVar(value=saved_opt.get(m.get("id"), True))
-            self.opt_vars[m.get("id")] = var
-            ctk.CTkCheckBox(
-                left, text=m.get("title"), variable=var, font=("Segoe UI", 13),
-                fg_color="#00FF66", checkmark_color="#04180E", text_color="#E2E8F0"
-            ).place(x=18, y=50 + idx * 42)
-
-        right = ctk.CTkFrame(self.tab_mods, width=420, height=280, corner_radius=15, fg_color="#070D1C", border_width=1, border_color="#152342")
-        right.place(x=435, y=8)
-
-        ctk.CTkLabel(right, text="Установленные моды сборки (.jar):", font=("Segoe UI", 14, "bold"), text_color="#00FF66").place(x=16, y=12)
-
-        self.custom_mods_box = ctk.CTkTextbox(right, width=388, height=170, fg_color="#04070F", text_color="#CBD5E1", font=("Consolas", 12))
-        self.custom_mods_box.place(x=16, y=46)
-
-        ctk.CTkButton(
-            right, text="➕ Добавить свой мод (.jar)", width=388, height=40, font=("Segoe UI", 13, "bold"),
-            fg_color="#0055FF", hover_color="#0040C1", command=self.add_custom_mod
-        ).place(x=16, y=226)
-
-        self.refresh_custom_mods_list()
-    def refresh_custom_mods_list(self):
-        prof = PROFILES.get(self.selected_profile)
-        mods_dir = os.path.join(prof.get("folder"), "mods")
-        os.makedirs(mods_dir, exist_ok=True)
-        files = [f for f in os.listdir(mods_dir) if f.endswith(".jar")]
-        self.custom_mods_box.configure(state="normal")
-        self.custom_mods_box.delete("1.0", "end")
-        if not files:
-            self.custom_mods_box.insert("end", "Папка модов пока пуста.\nНажмите ИГРАТЬ, чтобы скачать сборку,\nили добавьте свои .jar кнопкой ниже.")
-        else:
-            for f in sorted(files):
-                self.custom_mods_box.insert("end", f"✔ {f}\n")
-        self.custom_mods_box.configure(state="disabled")
-
-    def add_custom_mod(self):
-        paths = filedialog.askopenfilenames(title="Выберите файлы модов (.jar)", filetypes=[("Minecraft Mods", "*.jar")])
-        if not paths:
+    def ask_ai(self, question):
+        q = question.strip()
+        if not q:
             return
-        prof = PROFILES.get(self.selected_profile)
-        mods_dir = os.path.join(prof.get("folder"), "mods")
-        os.makedirs(mods_dir, exist_ok=True)
-        for p in paths:
-            shutil.copy2(p, os.path.join(mods_dir, os.path.basename(p)))
-        self.refresh_custom_mods_list()
-        self.set_status(f"Добавлено личных модов: {len(paths)} шт.", self.target_progress)
+        self.entry_ai.delete(0, "end")
+        self.ai_chat_box.configure(state="normal")
+        self.ai_chat_box.insert("end", f"Вы: {q}\n")
 
-    def _start_move(self, event):
-        self._drag_x = event.x
-        self._drag_y = event.y
-
-    def _on_move(self, event):
-        x = self.winfo_x() + (event.x - self._drag_x)
-        y = self.winfo_y() + (event.y - self._drag_y)
-        self.geometry(f"+{x}+{y}")
-
-    def load_brand_logo(self):
-        def worker():
-            try:
-                r = requests.get(LOGO_URL, timeout=10)
-                if r.status_code == 200:
-                    img = Image.open(io.BytesIO(r.content))
-                    ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=(36, 36))
-                    self.after(0, lambda: self.logo_icon_lbl.configure(image=ctk_img, text=""))
-            except Exception:
-                pass
-        threading.Thread(target=worker, daemon=True).start()
-
-    def animate_ui(self):
-        self.anim_phase += 0.08
-        pulse = (math.sin(self.anim_phase) + 1) / 2
-        if pulse < 0.33:
-            col = "#0055FF"
-            btn_col = "#00C853"
-        elif pulse < 0.66:
-            col = "#00E5FF"
-            btn_col = "#00D65B"
+        low = q.lower()
+        if "fps" in low or "фпс" in low or "лаг" in low:
+            ans = (
+                "Для максимального FPS на Mir-Time:\n"
+                "1) Выдели 4096–6144 МБ ОЗУ во вкладке «Настройки ОЗУ».\n"
+                "2) В настройках графики поставь прорисовку 8–10 чанков и отключи мягкое освещение.\n"
+                "3) Используй профиль Fabric с Sodium."
+            )
+        elif "команд" in low or "скуп" in low or "стат" in low:
+            ans = (
+                "Основные команды сервера Mir-Time:\n"
+                "• /buyer — скупщик ресурсов (48 статичных товаров шахты + динамическая биржа + автоскупка на Shift+ЛКМ)\n"
+                "• /stats — твоя статистика (киллы, смерти, K/D, блоки, время) и Топ-10\n"
+                "• /ah — аукцион игроков  |  /bp — Боевой Пропуск  |  /donate — привилегии"
+            )
+        elif "донат" in low or "купить" in low or "сайт" in low:
+            ans = (
+                "Официальный магазин автодоната: https://mir-time.ru\n"
+                "Привилегии начинаются от 9 ₽ (выдаются автоматически за 1 минуту после оплаты)."
+            )
+        elif "краш" in low or "вылет" in low or "ошиб" in low:
+            ans = (
+                "Если игра вылетает при запуске:\n"
+                "1) Проверь, что выделено не больше ОЗУ, чем свободно на ПК (оптимально 4096 МБ).\n"
+                "2) Открой папку клиента во вкладке «Настройки» и удали конфликтующие сторонние моды."
+            )
         else:
-            col = "#00FF66"
-            btn_col = "#00E676"
-        self.outer.configure(border_color=col)
-        if self.play_btn.cget("state") == "normal":
-            self.play_btn.configure(fg_color=btn_col)
+            ans = (
+                "Я готов помочь по серверу Mir-Time! Напиши подробнее, что тебя интересует: "
+                "настройка FPS, команды (/buyer, /stats, /ah), правила проверок или покупка привилегий на don.mir-time.ru."
+            )
 
-        if abs(self.target_progress - self.current_progress) > 0.002:
-            self.current_progress += (self.target_progress - self.current_progress) * 0.24
-            self.progress.set(self.current_progress)
-            self.percent_lbl.configure(text=f"{int(round(self.current_progress * 100))}%")
+        self.ai_chat_box.insert("end", f"🤖 MirTime AI: {ans}\n\n")
+        self.ai_chat_box.see("end")
+        self.ai_chat_box.configure(state="disabled")
 
-        self.after(45, self.animate_ui)
-
-    def refresh_server_status(self):
-        def worker():
+    def ping_server_loop(self):
+        while True:
             try:
-                r = requests.get("https://mcsrvstat.us", timeout=8)
-                if r.status_code == 200:
-                    data = r.json()
-                    if data.get("online"):
-                        on = data.get("players", {}).get("online", 0)
-                        mx = data.get("players", {}).get("max", 270)
-                        self.after(0, lambda: self.online_badge.configure(text=f"● ОНЛАЙН: {on} / {mx}", text_color="#00FF66"))
-                        return
+                start = time.time()
+                with socket.create_connection((SERVER_IP, SERVER_PORT), timeout=3) as s:
+                    ping_ms = int((time.time() - start) * 1000)
+                self.after(0, lambda ms=ping_ms: self.lbl_server_status.configure(
+                    text=f"● Сервер ОНЛАЙН ({ms} мс)", text_color="#00FF66"
+                ))
             except Exception:
-                pass
-            self.after(0, lambda: self.online_badge.configure(text="● mc.mir-time.ru", text_color="#00E5FF"))
-        threading.Thread(target=worker, daemon=True).start()
-
-    def refresh_skin_avatar(self):
-        nick = self.user_entry.get().strip() or "Steve"
-        if nick == self.last_loaded_nick:
-            return
-        self.last_loaded_nick = nick
-        def worker():
-            try:
-                r = requests.get(f"https://mc-heads.net{nick}/104", timeout=8)
-                if r.status_code == 200:
-                    img = Image.open(io.BytesIO(r.content))
-                    ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=(98, 98))
-                    self.after(0, lambda: self.avatar_lbl.configure(image=ctk_img, text=""))
-            except Exception:
-                pass
-        threading.Thread(target=worker, daemon=True).start()
-
-    def open_game_folder(self):
-        prof = PROFILES.get(self.selected_profile)
-        os.makedirs(prof.get("folder"), exist_ok=True)
-        os.startfile(prof.get("folder"))
-
-    def set_status(self, text, prog=None):
-        self.after(0, lambda: self.status_lbl.configure(text=text))
-        if prog is not None:
-            self.target_progress = max(0.0, min(1.0, float(prog)))
+                self.after(0, lambda: self.lbl_server_status.configure(
+                    text="● Сервер запускается / оффлайн", text_color="#FF5555"
+                ))
+            time.sleep(10)
 
     def start_launch_thread(self):
-        nick = self.user_entry.get().strip() or "Player"
-        ram = int(self.ram_slider.get())
-        prof_key = self.selected_profile
-        srv_label = self.server_box.get()
-        auto_conn = self.auto_var.get()
-        opt_state = {k: v.get() for k, v in self.opt_vars.items()}
+        if self.is_launching:
+            return
+        nick = self.entry_nick.get().strip() or "Player"
+        self.cfg["username"] = nick
+        self.save_config()
 
-        self.cfg = {
-            "username": nick, "ram_gb": ram, "profile_key": prof_key,
-            "server_label": srv_label, "auto_connect": auto_conn, "optional_mods": opt_state
-        }
-        save_cfg(self.cfg)
+        self.is_launching = True
+        self.btn_play.configure(state="disabled", text="ЗАГРУЗКА...")
+        threading.Thread(target=self.install_and_run, args=(nick,), daemon=True).start()
 
-        self.play_btn.configure(state="disabled", text="⏳  ПОДГОТОВКА И ЗАПУСК...")
-        threading.Thread(target=self.launch_game, args=(nick, ram, prof_key, srv_label, auto_conn, opt_state), daemon=True).start()
-
-    def launch_game(self, nick, ram, prof_key, srv_label, auto_conn, opt_state):
+    def install_and_run(self, username):
         try:
-            prof = PROFILES.get(prof_key)
-            mc_ver = prof.get("mc_version")
-            mc_dir = prof.get("folder")
-            mods_dir = os.path.join(mc_dir, "mods")
-            os.makedirs(mods_dir, exist_ok=True)
+            state = {"max": 1}
 
-            max_holder = {"max": 100}
+            def set_status(text):
+                self.after(0, lambda t=text: self.lbl_progress.configure(text=t))
+
             def set_max(m):
-                if m > 0:
-                    max_holder["max"] = m
+                state["max"] = max(1, m)
+
+            def set_progress(p):
+                val = min(1.0, p / state["max"])
+                self.after(0, lambda v=val: self.progress_bar.set(v))
 
             callback = {
-                "setStatus": lambda s: self.set_status(f"Загрузка клиента: {s}"),
-                "setProgress": lambda v: self.set_status(self.status_lbl.cget("text"), 0.05 + 0.65 * (v / max(1, max_holder.get("max")))),
+                "setStatus": set_status,
+                "setProgress": set_progress,
                 "setMax": set_max
             }
 
-            self.set_status(f"Установка Fabric {mc_ver} и Java...", 0.05)
-            mclib.fabric.install_fabric(mc_ver, mc_dir, callback=callback)
+            target_version = MC_VERSION
+            if self.cfg.get("use_fabric", True):
+                set_status("Проверка Fabric Loader 1.21.4...")
+                try:
+                    mclib.fabric.install_fabric(MC_VERSION, GAME_DIR, callback=callback)
+                    for v in mclib.utils.get_installed_versions(GAME_DIR):
+                        if "fabric-loader" in v.get("id", "") and MC_VERSION in v.get("id", ""):
+                            target_version = v.get("id")
+                            break
+                except Exception:
+                    set_status("Установка ванильной версии 1.21.4...")
+                    mclib.install.install_minecraft_version(MC_VERSION, GAME_DIR, callback=callback)
+            else:
+                set_status("Проверка файлов Minecraft 1.21.4...")
+                mclib.install.install_minecraft_version(MC_VERSION, GAME_DIR, callback=callback)
 
-            versions_dir = os.path.join(mc_dir, "versions")
-            fabric_id = next((v for v in os.listdir(versions_dir) if "fabric-loader" in v and mc_ver in v), mc_ver)
+            set_status("Запуск клиента Mir-Time...")
+            self.after(0, lambda: self.progress_bar.set(1.0))
 
-            tasks = list(prof.get("core_mods"))
-            for om in OPTIONAL_MODS:
-                if opt_state.get(om.get("id"), False):
-                    tasks.append({
-                        "name": f"{om.get('id')}-{mc_ver}.jar",
-                        "title": om.get("title"),
-                        "modrinth_slug": om.get("slug"),
-                        "mc": mc_ver
-                    })
-
-            total = max(1, len(tasks))
-            for idx, mod in enumerate(tasks):
-                dest = os.path.join(mods_dir, mod.get("name"))
-                prog = 0.70 + 0.28 * ((idx + 1) / total)
-                self.set_status(f"Проверка мода: {mod.get('title')}...", prog)
-
-                if "zip_url" in mod and not os.path.exists(dest):
-                    try:
-                        r = requests.get(mod.get("zip_url"), timeout=25)
-                        if r.status_code == 200:
-                            with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
-                                with open(dest, "wb") as f:
-                                    f.write(zf.read(mod.get("jar_inside")))
-                    except Exception:
-                        pass
-                elif "modrinth_slug" in mod and not os.path.exists(dest):
-                    try:
-                        download_modrinth_latest(mod.get("modrinth_slug"), mod.get("mc"), dest)
-                    except Exception:
-                        pass
-
-            self.after(0, self.refresh_custom_mods_list)
-            self.set_status(f"Запуск Minecraft {mc_ver}...", 1.0)
-
+            ram = self.cfg.get("ram_mb", 4096)
             options = {
-                "username": nick,
+                "username": username,
                 "uuid": "00000000-0000-0000-0000-000000000000",
                 "token": "0",
-                "jvmArguments": [f"-Xmx{ram}G", f"-Xms{max(1, ram // 2)}G"]
+                "jvmArguments": [
+                    f"-Xmx{ram}M",
+                    f"-Xms{min(2048, ram)}M",
+                    "-XX:+UseG1GC",
+                    "-XX:+UnlockExperimentalVMOptions"
+                ]
             }
-            if auto_conn:
-                options["server"] = SERVERS.get(srv_label, "mc.mir-time.ru")
-                options["port"] = "25565"
 
-            cmd = mclib.command.get_minecraft_command(fabric_id, mc_dir, options)
-            subprocess.Popen(cmd, cwd=mc_dir)
-            self.set_status(f"✔ Игра запущена ({mc_ver})! Приятной игры на Mir-Time!", 1.0)
+            if self.cfg.get("auto_connect", True):
+                options["server"] = SERVER_IP
+                options["port"] = str(SERVER_PORT)
+
+            cmd = mclib.command.get_minecraft_command(target_version, GAME_DIR, options)
+            if self.cfg.get("fullscreen_game", False):
+                cmd.append("--fullscreen")
+
+            subprocess.Popen(cmd, cwd=GAME_DIR)
+            set_status("Игра запущена! Приятной игры на Mir-Time!")
         except Exception as ex:
-            self.set_status(f"Ошибка запуска: {ex}", 0.0)
+            self.after(0, lambda err=str(ex): self.lbl_progress.configure(text=f"Ошибка: {err[:60]}", text_color="#FF5555"))
         finally:
-            self.after(0, lambda: self.play_btn.configure(state="normal", text="▶  ИГРАТЬ НА MIR-TIME"))
+            self.is_launching = False
+            self.after(0, lambda: self.btn_play.configure(state="normal", text="▶  ИГРАТЬ"))
+
 
 if __name__ == "__main__":
     app = MirTimeLauncher()
