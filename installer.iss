@@ -1,19 +1,15 @@
 [Setup]
-AppName=Mir-Time Launcher
-AppVersion=2.0.0
+AppName=MirTime Launcher
+AppVersion=2.0
 AppPublisher=Mir-Time Project
 AppPublisherURL=https://mir-time.ru
-DefaultDirName={localappdata}\MirTimeLauncher
-DefaultGroupName=Mir-Time Launcher
-OutputDir=dist
+DefaultDirName={autopf}\MirTime Launcher
+DefaultGroupName=MirTime Launcher
+OutputDir=dist_installer
 OutputBaseFilename=MirTimeLauncher-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=lowest
-
-[Languages]
-Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на Рабочем столе"; GroupDescription: "Дополнительные значки:"
@@ -22,8 +18,8 @@ Name: "desktopicon"; Description: "Создать ярлык на Рабочем
 Source: "dist\MirTimeLauncher.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Mir-Time Launcher"; Filename: "{app}\MirTimeLauncher.exe"
-Name: "{autodesktop}\Mir-Time Launcher"; Filename: "{app}\MirTimeLauncher.exe"; Tasks: desktopicon
+Name: "{group}\MirTime Launcher"; Filename: "{app}\MirTimeLauncher.exe"
+Name: "{autodesktop}\MirTime Launcher"; Filename: "{app}\MirTimeLauncher.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\MirTimeLauncher.exe"; Description: "Запустить Mir-Time Launcher"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\MirTimeLauncher.exe"; Description: "Запустить MirTime Launcher"; Flags: nowait postinstall skipifsilent
