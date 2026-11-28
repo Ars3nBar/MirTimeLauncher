@@ -1,22 +1,38 @@
-name: Build MirTimeLauncher & Installer
-on: [push]
+name: Build Official Windows Launcher & Installer
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements.txt
-      - run: pyinstaller --noconfirm --onefile --windowed --name "MirTimeLauncher" --collect-all customtkinter launcher.py
-      - name: Build Windows Installer (Inno Setup)
+
+      - name: Install dependencies
         run: |
-          choco install innosetup -y
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
-      - uses: actions/upload-artifact@v4
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build MirTimeLauncher.exe
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name "MirTimeLauncher" --collect-all customtkinter --collect-all minecraft_launcher_lib launcher.py
+
+      - name: Build Official Windows Setup (.exe)
+        run: |
+          iscc installer.iss
+
+      - name: Upload MirTimeLauncher & Setup
+        uses: actions/upload-artifact@v4
         with:
-          name: MirTimeLauncher-Installer-and-EXE
+          name: MirTimeLauncher-Official
           path: |
-            dist/MirTimeLauncher-Setup.exe
             dist/MirTimeLauncher.exe
+            dist_installer/MirTimeLauncher-Setup.exe
