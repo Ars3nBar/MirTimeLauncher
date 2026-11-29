@@ -1,4 +1,4 @@
-name: Build Official Windows Launcher & Installer
+name: Build MirTime EXE & APK
 
 on:
   push:
@@ -29,10 +29,39 @@ jobs:
         run: |
           iscc installer.iss
 
-      - name: Upload MirTimeLauncher & Setup
+      - name: Upload Windows Release
         uses: actions/upload-artifact@v4
         with:
-          name: MirTimeLauncher-Official
+          name: MirTimeLauncher-Windows
           path: |
             dist/MirTimeLauncher.exe
             dist_installer/MirTimeLauncher-Setup.exe
+
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build Android APK
+        run: |
+          gradle wrapper --gradle-version 8.2
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Android Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: MirTimeLauncher-Android
+          path: android/app/build/outputs/apk/debug/app-debug.apk
