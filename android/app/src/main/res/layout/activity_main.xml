@@ -1,299 +1,355 @@
-package ru.mirtime.launcher;
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#090D16"
+    android:orientation="vertical"
+    android:padding="16dp">
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.graphics.Color;
-import android.net.Uri;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.util.Base64;
-import android.view.View;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.TextView;
-import android.widget.Toast;
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#0D1322"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="14dp">
 
-import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-import java.net.InetSocketAddress;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚡ MIR-TIME"
+                android:textColor="#00E5FF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
 
-public class MainActivity extends AppCompatActivity {
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ANARCHY • ANDROID EDITION"
+                android:textColor="#4E658A"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
-    private static final String SERVER_IP = "mc.mir-time.ru";
-    private static final int SERVER_PORT = 25565;
+        <TextView
+            android:id="@+id/tvServerStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="● Пинг..."
+            android:textColor="#FFD700"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-    private static final String ENCODED_PACK_URL = "";
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
 
-    private static final String SITE_URL = "https://mir-time.ru";
-    private static final String VK_URL = "https://vk.ru/club241998844";
-    private static final String DS_URL = "https://discord.gg";
-    private static final String TG_URL = "https://t.me";
+        <Button
+            android:id="@+id/btnTabPlay"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:backgroundTint="#0055FF"
+            android:text="🎮 Играть"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
-    private TextView tvServerStatus, tvRamLabel, tvProgressStatus, tvAiChat;
-    private EditText etUsername, etAiQuestion;
-    private SeekBar seekRam;
-    private CheckBox cbAutoConnect;
-    private ProgressBar progressLaunch;
-    private Button btnPlay, btnTabPlay, btnTabAi, btnTabLinks;
-    private ScrollView pagePlay, scrollAiChat;
-    private LinearLayout pageAi, pageLinks;
+        <Button
+            android:id="@+id/btnTabAi"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:backgroundTint="#152038"
+            android:text="🤖 ИИ-Чат"
+            android:textColor="#B0C4DE"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
-    private SharedPreferences prefs;
-    private final ExecutorService executor = Executors.newCachedThreadPool();
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private int selectedRamMb = 3072;
+        <Button
+            android:id="@+id/btnTabLinks"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:backgroundTint="#152038"
+            android:text="📜 Ссылки"
+            android:textColor="#B0C4DE"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+    <ScrollView
+        android:id="@+id/pagePlay"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1">
 
-        prefs = getSharedPreferences("mirtime_prefs", MODE_PRIVATE);
-        initViews();
-        loadSettings();
-        setupListeners();
-        startPingLoop();
-    }
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-    private void initViews() {
-        tvServerStatus = findViewById(R.id.tvServerStatus);
-        tvRamLabel = findViewById(R.id.tvRamLabel);
-        tvProgressStatus = findViewById(R.id.tvProgressStatus);
-        tvAiChat = findViewById(R.id.tvAiChat);
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#0F172A"
+                android:orientation="vertical"
+                android:padding="16dp">
 
-        etUsername = findViewById(R.id.etUsername);
-        etAiQuestion = findViewById(R.id.etAiQuestion);
-        seekRam = findViewById(R.id.seekRam);
-        cbAutoConnect = findViewById(R.id.cbAutoConnect);
-        progressLaunch = findViewById(R.id.progressLaunch);
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔥 ОБНОВЛЕНИЕ СЕЗОНА MIR-TIME"
+                    android:textColor="#00E5FF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
 
-        btnPlay = findViewById(R.id.btnPlay);
-        btnTabPlay = findViewById(R.id.btnTabPlay);
-        btnTabAi = findViewById(R.id.btnTabAi);
-        btnTabLinks = findViewById(R.id.btnTabLinks);
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="4dp"
+                    android:text="• Скупщик (/buyer): 48 ресурсов и авто-скупка.
+• Сайт don.mir-time.ru: привилегии от 9 ₽ навсегда!
+• Новая статистика (/stats) и Топ-10 PvP игроков.
+• Честная анархия 1.21.4+ с защитой MT-AC."
+                    android:textColor="#CBD5E1"
+                    android:textSize="13sp" />
+            </LinearLayout>
 
-        pagePlay = findViewById(R.id.pagePlay);
-        pageAi = findViewById(R.id.pageAi);
-        pageLinks = findViewById(R.id.pageLinks);
-        scrollAiChat = findViewById(R.id.scrollAiChat);
-    }
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="#0D1322"
+                android:orientation="vertical"
+                android:padding="16dp">
 
-    private void loadSettings() {
-        String savedNick = prefs.getString("username", "Player");
-        selectedRamMb = prefs.getInt("ram_mb", 3072);
-        boolean autoConnect = prefs.getBoolean("auto_connect", true);
+                <TextView
+                    android:id="@+id/tvRamLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Выделено ОЗУ: 3072 МБ"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-        etUsername.setText(savedNick);
-        cbAutoConnect.setChecked(autoConnect);
-        seekRam.setProgress(Math.max(0, selectedRamMb - 1024));
-        tvRamLabel.setText("Выделено ОЗУ: " + selectedRamMb + " МБ");
-    }
+                <SeekBar
+                    android:id="@+id/seekRam"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:max="6144"
+                    android:progress="2048" />
 
-    private void saveSettings() {
-        String nick = etUsername.getText().toString().trim();
-        if (nick.isEmpty()) nick = "Player";
-        prefs.edit()
-                .putString("username", nick)
-                .putInt("ram_mb", selectedRamMb)
-                .putBoolean("auto_connect", cbAutoConnect.isChecked())
-                .apply();
-    }
+                <CheckBox
+                    android:id="@+id/cbAutoConnect"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:checked="true"
+                    android:text="Автоподключение к mc.mir-time.ru"
+                    android:textColor="#B0C4DE" />
+            </LinearLayout>
 
-    private void setupListeners() {
-        btnTabPlay.setOnClickListener(v -> selectTab(0));
-        btnTabAi.setOnClickListener(v -> selectTab(1));
-        btnTabLinks.setOnClickListener(v -> selectTab(2));
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="#0F172A"
+                android:orientation="vertical"
+                android:padding="16dp">
 
-        seekRam.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                selectedRamMb = 1024 + (progress / 256) * 256;
-                tvRamLabel.setText("Выделено ОЗУ: " + selectedRamMb + " МБ");
-            }
+                <EditText
+                    android:id="@+id/etUsername"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:background="#090D16"
+                    android:hint="Ваш игровой ник"
+                    android:inputType="textPersonName"
+                    android:paddingHorizontal="14dp"
+                    android:text="Player"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#4E658A"
+                    android:textStyle="bold" />
 
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
+                <TextView
+                    android:id="@+id/tvProgressStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Готов к запуску Mir-Time (1.21.4+)"
+                    android:textColor="#00E5FF"
+                    android:textSize="12sp" />
 
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                saveSettings();
-            }
-        });
+                <ProgressBar
+                    android:id="@+id/progressLaunch"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="6dp"
+                    android:max="100"
+                    android:progress="0" />
 
-        cbAutoConnect.setOnCheckedChangeListener((buttonView, isChecked) -> saveSettings());
+                <Button
+                    android:id="@+id/btnPlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="14dp"
+                    android:backgroundTint="#0055FF"
+                    android:text="▶  ИГРАТЬ"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
 
-        btnPlay.setOnClickListener(v -> startLaunchProcess());
+    <LinearLayout
+        android:id="@+id/pageAi"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
 
-        findViewById(R.id.btnQuickFps).setOnClickListener(v -> askAi("Как поднять FPS?"));
-        findViewById(R.id.btnQuickCmd).setOnClickListener(v -> askAi("Команды сервера"));
-        findViewById(R.id.btnSendAi).setOnClickListener(v -> {
-            String q = etAiQuestion.getText().toString();
-            etAiQuestion.setText("");
-            askAi(q);
-        });
+        <ScrollView
+            android:id="@+id/scrollAiChat"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="#0D1322"
+            android:padding="12dp">
 
-        findViewById(R.id.btnLinkSite).setOnClickListener(v -> openUrl(SITE_URL));
-        findViewById(R.id.btnLinkVk).setOnClickListener(v -> openUrl(VK_URL));
-        findViewById(R.id.btnLinkDs).setOnClickListener(v -> openUrl(DS_URL));
-        findViewById(R.id.btnLinkTg).setOnClickListener(v -> openUrl(TG_URL));
-    }
+            <TextView
+                android:id="@+id/tvAiChat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="4dp"
+                android:text="🤖 MirTime AI: Привет! Спроси меня про команды (/buyer, /stats, /bp), повышение FPS или донат!
 
-    private void selectTab(int index) {
-        pagePlay.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
-        pageAi.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
-        pageLinks.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+"
+                android:textColor="#E2E8F0"
+                android:textSize="13sp" />
+        </ScrollView>
 
-        btnTabPlay.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(index == 0 ? "#0055FF" : "#152038")));
-        btnTabAi.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(index == 1 ? "#0055FF" : "#152038")));
-        btnTabLinks.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(index == 2 ? "#0055FF" : "#152038")));
-    }
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
 
-    public static String decodeBase64Url(String encoded) {
-        if (encoded == null || encoded.trim().isEmpty()) return "";
-        try {
-            byte[] data = Base64.decode(encoded.trim(), Base64.DEFAULT);
-            return new String(data, StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return "";
-        }
-    }
+            <Button
+                android:id="@+id/btnQuickFps"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="#152038"
+                android:text="Поднять FPS"
+                android:textColor="#00E5FF"
+                android:textSize="11sp" />
 
-    private void startLaunchProcess() {
-        saveSettings();
-        String nick = etUsername.getText().toString().trim();
-        if (nick.isEmpty()) nick = "Player";
+            <Button
+                android:id="@+id/btnQuickCmd"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:backgroundTint="#152038"
+                android:text="Команды"
+                android:textColor="#00E5FF"
+                android:textSize="11sp" />
+        </LinearLayout>
 
-        btnPlay.setEnabled(false);
-        btnPlay.setText("ПОДГОТОВКА...");
-        progressLaunch.setProgress(25);
-        tvProgressStatus.setText("Проверка профиля " + nick + " и ресурсов Mir-Time...");
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
 
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("MirTime IP", SERVER_IP));
-        }
+            <EditText
+                android:id="@+id/etAiQuestion"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="#0D1322"
+                android:hint="Задайте вопрос ИИ..."
+                android:paddingHorizontal="12dp"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#4E658A" />
 
-        executor.execute(() -> {
-            try {
-                String packUrl = decodeBase64Url(ENCODED_PACK_URL);
-                if (!packUrl.isEmpty()) {
-                    mainHandler.post(() -> {
-                        progressLaunch.setProgress(60);
-                        tvProgressStatus.setText("Синхронизация пакетов ресурсов...");
-                    });
-                }
-                Thread.sleep(600);
+            <Button
+                android:id="@+id/btnSendAi"
+                android:layout_width="wrap_content"
+                android:layout_height="46dp"
+                android:backgroundTint="#0055FF"
+                android:text="Спросить"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+    </LinearLayout>
 
-                mainHandler.post(() -> {
-                    progressLaunch.setProgress(100);
-                    tvProgressStatus.setText("IP " + SERVER_IP + " скопирован! Запуск клиента...");
-                    launchJavaEngine();
-                    btnPlay.setEnabled(true);
-                    btnPlay.setText("▶  ИГРАТЬ");
-                });
-            } catch (Exception e) {
-                mainHandler.post(() -> {
-                    tvProgressStatus.setText("Ошибка: " + e.getMessage());
-                    btnPlay.setEnabled(true);
-                    btnPlay.setText("▶  ИГРАТЬ");
-                });
-            }
-        });
-    }
+    <LinearLayout
+        android:id="@+id/pageLinks"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
 
-    private void launchJavaEngine() {
-        String[] packages = {
-                "net.kdt.pojavlaunch",
-                "net.kdt.pojavlaunch.debug",
-                "com.movtery.zalithlauncher"
-        };
+        <Button
+            android:id="@+id/btnLinkSite"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:backgroundTint="#00C853"
+            android:text="🛒  Сайт автодоната (mir-time.ru)"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold" />
 
-        PackageManager pm = getPackageManager();
-        for (String pkg : packages) {
-            Intent launchIntent = pm.getLaunchIntentForPackage(pkg);
-            if (launchIntent != null) {
-                Toast.makeText(this, "Запуск Mir-Time! IP сервера скопирован в буфер обмена.", Toast.LENGTH_LONG).show();
-                startActivity(launchIntent);
-                return;
-            }
-        }
+        <Button
+            android:id="@+id/btnLinkVk"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#0055FF"
+            android:text="💬  Группа ВКонтакте"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold" />
 
-        new AlertDialog.Builder(this)
-                .setTitle("Требуется Java-ядро для Android")
-                .setMessage("Чтобы запускать Minecraft Java Edition 1.21.4 на телефоне, установите PojavLauncher или Zalith Launcher. IP сервера (" + SERVER_IP + ") уже скопирован!")
-                .setPositiveButton("Скачать ядро (GitHub)", (d, w) -> openUrl("https://github.com/PojavLauncherTeam/PojavLauncher/releases"))
-                .setNegativeButton("Закрыть", null)
-                .show();
-    }
+        <Button
+            android:id="@+id/btnLinkDs"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#5865F2"
+            android:text="🎧  Discord-сервер"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold" />
 
-    private void askAi(String question) {
-        String q = question.trim();
-        if (q.isEmpty()) return;
+        <Button
+            android:id="@+id/btnLinkTg"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#0088CC"
+            android:text="✈  Telegram-канал"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-        tvAiChat.append("Вы: " + q + "\n");
-        String low = q.toLowerCase();
-        String ans;
-
-        if (low.contains("fps") || low.contains("фпс") || low.contains("лаг")) {
-            ans = "Для максимального FPS на телефоне:\n1) Выдели 2048–3072 МБ ОЗУ ползунком во вкладке «Играть».\n2) Поставь прорисовку 6–8 чанков и используй Sodium.";
-        } else if (low.contains("команд") || low.contains("скуп") || low.contains("стат")) {
-            ans = "Основные команды Mir-Time:\n• /buyer — скупщик ресурсов (48 товаров + авто-скупка)\n• /stats — статистика и Топ-10 PvP\n• /ah — аукцион | /bp — Боевой Пропуск | /donate — привилегии";
-        } else if (low.contains("донат") || low.contains("сайт")) {
-            ans = "Магазин автодоната: https://mir-time.ru — привилегии от 9 ₽ навсегда.";
-        } else {
-            ans = "Готов помочь по серверу Mir-Time! Спроси про команды (/buyer, /stats, /ah), FPS или донат.";
-        }
-
-        tvAiChat.append("🤖 MirTime AI: " + ans + "\n\n");
-        scrollAiChat.post(() -> scrollAiChat.fullScroll(View.FOCUS_DOWN));
-    }
-
-    private void startPingLoop() {
-        executor.execute(() -> {
-            while (!isFinishing()) {
-                try (Socket socket = new Socket()) {
-                    long start = System.currentTimeMillis();
-                    socket.connect(new InetSocketAddress(SERVER_IP, SERVER_PORT), 3000);
-                    long ping = System.currentTimeMillis() - start;
-                    mainHandler.post(() -> {
-                        tvServerStatus.setText("● ОНЛАЙН (" + ping + " мс)");
-                        tvServerStatus.setTextColor(Color.parseColor("#00FF66"));
-                    });
-                } catch (Exception e) {
-                    mainHandler.post(() -> {
-                        tvServerStatus.setText("● Оффлайн");
-                        tvServerStatus.setTextColor(Color.parseColor("#FF5555"));
-                    });
-                }
-                try {
-                    Thread.sleep(10000);
-                } catch (InterruptedException ignored) {
-                    break;
-                }
-            }
-        });
-    }
-
-    private void openUrl(String url) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Exception e) {
-            Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show();
-        }
-    }
-}
+</LinearLayout>
+s
