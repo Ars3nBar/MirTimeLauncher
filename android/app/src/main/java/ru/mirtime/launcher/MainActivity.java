@@ -1,5 +1,4 @@
-// Сохранить как: android/app/src/main/java/ru/mirtime/launcher/MainActivity.java
-пакет ru.mirtime.launcher;
+package ru.mirtime.launcher;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -15,178 +14,286 @@ import android.os.Looper;
 import android.util.Base64;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String SERVER_IP = "mc.mir-time.ru";
     private static final int SERVER_PORT = 25565;
 
-    // Сюда можно вставить прямую ссылку на скачивание сборки/ресурсапа в Base64
     private static final String ENCODED_PACK_URL = "";
 
-    private TextView tvServerStatus, tvRamLabel, tvProgress, tvAiChat;
-    частный EditText etNickname, etAiInput;
-    private View pagePlay, pageAi, pageLinks;
-    private Button btnTabPlay, btnTabAi, btnTabLinks;
+    private static final String SITE_URL = "https://mir-time.ru";
+    private static final String VK_URL = "https://vk.ru/club241998844";
+    private static final String DS_URL = "https://discord.gg";
+    private static final String TG_URL = "https://t.me";
+
+    private TextView tvServerStatus, tvRamLabel, tvProgressStatus, tvAiChat;
+    private EditText etUsername, etAiQuestion;
+    private SeekBar seekRam;
+    private CheckBox cbAutoConnect;
+    private ProgressBar progressLaunch;
+    private Button btnPlay, btnTabPlay, btnTabAi, btnTabLinks;
+    private ScrollView pagePlay, scrollAiChat;
+    private LinearLayout pageAi, pageLinks;
+
     private SharedPreferences prefs;
+    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private int selectedRamMb = 3072;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        prefs = getSharedPreferences("MirTimePrefs", MODE_PRIVATE);
+        prefs = getSharedPreferences("mirtime_prefs", MODE_PRIVATE);
+        initViews();
+        loadSettings();
+        setupListeners();
+        startPingLoop();
+    }
 
+    private void initViews() {
         tvServerStatus = findViewById(R.id.tvServerStatus);
         tvRamLabel = findViewById(R.id.tvRamLabel);
-        tvProgress = findViewById(R.id.tvProgress);
+        tvProgressStatus = findViewById(R.id.tvProgressStatus);
         tvAiChat = findViewById(R.id.tvAiChat);
-        etNickname = findViewById(R.id.etNickname);
-        etAiInput = findViewById(R.id.etAiInput);
 
-        pagePlay = findViewById(R.id.pagePlay);
-        pageAi = findViewById(R.id.pageAi);
-        pageLinks = findViewById(R.id.pageLinks);
+        etUsername = findViewById(R.id.etUsername);
+        etAiQuestion = findViewById(R.id.etAiQuestion);
+        seekRam = findViewById(R.id.seekRam);
+        cbAutoConnect = findViewById(R.id.cbAutoConnect);
+        progressLaunch = findViewById(R.id.progressLaunch);
 
+        btnPlay = findViewById(R.id.btnPlay);
         btnTabPlay = findViewById(R.id.btnTabPlay);
         btnTabAi = findViewById(R.id.btnTabAi);
         btnTabLinks = findViewById(R.id.btnTabLinks);
 
-        etNickname.setText(prefs.getString("username", "Player"));
+        pagePlay = findViewById(R.id.pagePlay);
+        pageAi = findViewById(R.id.pageAi);
+        pageLinks = findViewById(R.id.pageLinks);
+        scrollAiChat = findViewById(R.id.scrollAiChat);
+    }
 
-        SeekBar sbRam = findViewById(R.id.sbRam);
-        int savedRam = prefs.getInt("ram_mb", 2048);
-        sbRam.setProgress(savedRam);
-        tvRamLabel.setText("Выделено ОЗУ: " + saveRam + " МБ");
+    private void loadSettings() {
+        String savedNick = prefs.getString("username", "Player");
+        selectedRamMb = prefs.getInt("ram_mb", 3072);
+        boolean autoConnect = prefs.getBoolean("auto_connect", true);
 
-        sbRam.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        etUsername.setText(savedNick);
+        cbAutoConnect.setChecked(autoConnect);
+        seekRam.setProgress(Math.max(0, selectedRamMb - 1024));
+        tvRamLabel.setText("Выделено ОЗУ: " + selectedRamMb + " МБ");
+    }
+
+    private void saveSettings() {
+        String nick = etUsername.getText().toString().trim();
+        if (nick.isEmpty()) nick = "Player";
+        prefs.edit()
+                .putString("username", nick)
+                .putInt("ram_mb", selectedRamMb)
+                .putBoolean("auto_connect", cbAutoConnect.isChecked())
+                .apply();
+    }
+
+    private void setupListeners() {
+        btnTabPlay.setOnClickListener(v -> selectTab(0));
+        btnTabAi.setOnClickListener(v -> selectTab(1));
+        btnTabLinks.setOnClickListener(v -> selectTab(2));
+
+        seekRam.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int ram = Math.max(1024, (progress / 256) * 256);
-                tvRamLabel.setText("Выделено ОЗУ: " + ram + " МБ");
-                prefs.edit().putInt("ram_mb", ram).apply();
+                selectedRamMb = 1024 + (progress / 256) * 256;
+                tvRamLabel.setText("Выделено ОЗУ: " + selectedRamMb + " МБ");
             }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                saveSettings();
+            }
         });
 
-        btnTabPlay.setOnClickListener(v -> selectTab("play"));
-        btnTabAi.setOnClickListener(v -> selectTab("ai"));
-        btnTabLinks.setOnClickListener(v -> selectTab("links"));
+        cbAutoConnect.setOnCheckedChangeListener((buttonView, isChecked) -> saveSettings());
 
-        findViewById(R.id.btnPlay).setOnClickListener(v -> launchGame());
-        findViewById(R.id.btnAiSend).setOnClickListener(v -> askAi());
+        btnPlay.setOnClickListener(v -> startLaunchProcess());
 
-        findViewById(R.id.btnSite).setOnClickListener(v -> openUrl("https://mir-time.ru"));
-        findViewById(R.id.btnVk).setOnClickListener(v -> openUrl("https://vk.ru"));
-        findViewById(R.id.btnTg).setOnClickListener(v -> openUrl("https://t.me"));
+        findViewById(R.id.btnQuickFps).setOnClickListener(v -> askAi("Как поднять FPS?"));
+        findViewById(R.id.btnQuickCmd).setOnClickListener(v -> askAi("Команды сервера"));
+        findViewById(R.id.btnSendAi).setOnClickListener(v -> {
+            String q = etAiQuestion.getText().toString();
+            etAiQuestion.setText("");
+            askAi(q);
+        });
 
-        startPingLoop();
+        findViewById(R.id.btnLinkSite).setOnClickListener(v -> openUrl(SITE_URL));
+        findViewById(R.id.btnLinkVk).setOnClickListener(v -> openUrl(VK_URL));
+        findViewById(R.id.btnLinkDs).setOnClickListener(v -> openUrl(DS_URL));
+        findViewById(R.id.btnLinkTg).setOnClickListener(v -> openUrl(TG_URL));
     }
 
-    private void selectTab(String tab) {
-        pagePlay.setVisibility(tab.equals("play") ? View.VISIBLE : View.GONE);
-        pageAi.setVisibility(tab.equals("ai") ? View.VISIBLE : View.GONE);
-        pageLinks.setVisibility(tab.equals("links") ? View.VISIBLE : View.GONE);
+    private void selectTab(int index) {
+        pagePlay.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        pageAi.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        pageLinks.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
 
-        btnTabPlay.setBackgroundColor(Color.parseColor(tab.equals("play") ? "#0055FF" : "#152038"));
-        btnTabAi.setBackgroundColor(Color.parseColor(tab.equals("ai") ? "#0055FF" : "#152038"));
-        btnTabLinks.setBackgroundColor(Color.parseColor(tab.equals("links") ? "#0055FF" : "#152038"));
+        btnTabPlay.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(index == 0 ? "#0055FF" : "#152038")));
+        btnTabAi.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(index == 1 ? "#0055FF" : "#152038")));
+        btnTabLinks.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(index == 2 ? "#0055FF" : "#152038")));
     }
 
-    private void launchGame() {
-        String nick = etNickname.getText().toString().trim();
+    public static String decodeBase64Url(String encoded) {
+        if (encoded == null || encoded.trim().isEmpty()) return "";
+        try {
+            byte[] data = Base64.decode(encoded.trim(), Base64.DEFAULT);
+            return new String(data, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void startLaunchProcess() {
+        saveSettings();
+        String nick = etUsername.getText().toString().trim();
         if (nick.isEmpty()) nick = "Player";
-        prefs.edit().putString("username", nick).apply();
 
-        // Копируем IP-сервер в буфер обмена для быстрого входа
+        btnPlay.setEnabled(false);
+        btnPlay.setText("ПОДГОТОВКА...");
+        progressLaunch.setProgress(25);
+        tvProgressStatus.setText("Проверка профиля " + nick + " и ресурсов Mir-Time...");
+
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = ClipData.newPlainText("MirTime IP", SERVER_IP);
-        if (clipboard != null) clipboard.setPrimaryClip(clip);
-
-        // Если задана Base64-ссылка на сборку/ресурспак — декодируемая ее
-        если (!ENCODED_PACK_URL.isEmpty()) {
-            byte[] decodedBytes = Base64.decode(ENCODED_PACK_URL, Base64.DEFAULT);
-            String packUrl = new String(decodedBytes, StandardCharsets.UTF_8);
-            tvProgress.setText("Ссылка на клиента расшифрована: " + packageUrl);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("MirTime IP", SERVER_IP));
         }
 
-        // Ищем установленный Java-движок на Android (PojavLauncher/Zalith/FCL)
-        String[] engines = {
+        executor.execute(() -> {
+            try {
+                String packUrl = decodeBase64Url(ENCODED_PACK_URL);
+                if (!packUrl.isEmpty()) {
+                    mainHandler.post(() -> {
+                        progressLaunch.setProgress(60);
+                        tvProgressStatus.setText("Синхронизация пакетов ресурсов...");
+                    });
+                }
+                Thread.sleep(600);
+
+                mainHandler.post(() -> {
+                    progressLaunch.setProgress(100);
+                    tvProgressStatus.setText("IP " + SERVER_IP + " скопирован! Запуск клиента...");
+                    launchJavaEngine();
+                    btnPlay.setEnabled(true);
+                    btnPlay.setText("▶  ИГРАТЬ");
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    tvProgressStatus.setText("Ошибка: " + e.getMessage());
+                    btnPlay.setEnabled(true);
+                    btnPlay.setText("▶  ИГРАТЬ");
+                });
+            }
+        });
+    }
+
+    private void launchJavaEngine() {
+        String[] packages = {
                 "net.kdt.pojavlaunch",
-                "com.movtery.zalithlauncher",
-                "com.tungsten.fcl"
+                "net.kdt.pojavlaunch.debug",
+                "com.movtery.zalithlauncher"
         };
 
         PackageManager pm = getPackageManager();
-        for (String pkg : engines) {
+        for (String pkg : packages) {
             Intent launchIntent = pm.getLaunchIntentForPackage(pkg);
             if (launchIntent != null) {
-                tvProgress.setText("IP скопирован! Запуск движка для " + ник + "...");
-                Toast.makeText(this, "IP " + SERVER_IP + " скопирован в буфер!", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Запуск Mir-Time! IP сервера скопирован в буфер обмена.", Toast.LENGTH_LONG).show();
                 startActivity(launchIntent);
                 return;
             }
         }
 
-        tvProgress.setText("Установите PojavLauncher или ZalithLauncher для запуска Java 1.21.4!");
-        Toast.makeText(this, "Не найден PojavLauncher / ZalithLauncher на телефоне", Toast.LENGTH_LONG).show();
+        new AlertDialog.Builder(this)
+                .setTitle("Требуется Java-ядро для Android")
+                .setMessage("Чтобы запускать Minecraft Java Edition 1.21.4 на телефоне, установите PojavLauncher или Zalith Launcher. IP сервера (" + SERVER_IP + ") уже скопирован!")
+                .setPositiveButton("Скачать ядро (GitHub)", (d, w) -> openUrl("https://github.com/PojavLauncherTeam/PojavLauncher/releases"))
+                .setNegativeButton("Закрыть", null)
+                .show();
     }
 
-    private void askAi() {
-        String q = etAiInput.getText().toString().trim();
-        Если (q.isEmpty()) вернуть;
-        etAiInput.setText("");
+    private void askAi(String question) {
+        String q = question.trim();
+        if (q.isEmpty()) return;
 
+        tvAiChat.append("Вы: " + q + "\n");
         String low = q.toLowerCase();
-        Строка ans;
+        String ans;
+
         if (low.contains("fps") || low.contains("фпс") || low.contains("лаг")) {
-            ans = "Для высокого FPS на телефоне:\n1) Выдели 2048–3072 МБ ОЗУ ползунком.\n2) Поставь прорисовку 6–8 чанков и рендер HolyGL4ES.";
+            ans = "Для максимального FPS на телефоне:\n1) Выдели 2048–3072 МБ ОЗУ ползунком во вкладке «Играть».\n2) Поставь прорисовку 6–8 чанков и используй Sodium.";
         } else if (low.contains("команд") || low.contains("скуп") || low.contains("стат")) {
-            ans = "Команды Mir-Time:\n• /buyer — скупщик ресурсов\n• /stats — статистика и Топ-10\n• /ah — аукцион | /bp — Боевой Пропуск";
-        } else if (low.contains("донат") || low.contains("купить") || low.contains("сайт")) {
-            ans="Сайт автодоната: https://mir-time.ru — привилегии от 9 ₽ навсегда!";
+            ans = "Основные команды Mir-Time:\n• /buyer — скупщик ресурсов (48 товаров + авто-скупка)\n• /stats — статистика и Топ-10 PvP\n• /ah — аукцион | /bp — Боевой Пропуск | /donate — привилегии";
+        } else if (low.contains("донат") || low.contains("сайт")) {
+            ans = "Магазин автодоната: https://mir-time.ru — привилегии от 9 ₽ навсегда.";
         } else {
-            ans = "Спроси про FPS, команды (/buyer, /stats, /ah) или донат на mir-time.ru!";
+            ans = "Готов помочь по серверу Mir-Time! Спроси про команды (/buyer, /stats, /ah), FPS или донат.";
         }
 
-        tvAiChat.append("Вы: " + q + "\n🤖 MirTime AI: " + ans + "\n\n");
-    }
-
-    private void openUrl(String url) {
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        tvAiChat.append("🤖 MirTime AI: " + ans + "\n\n");
+        scrollAiChat.post(() -> scrollAiChat.fullScroll(View.FOCUS_DOWN));
     }
 
     private void startPingLoop() {
-        Handler handler = new Handler(Looper.getMainLooper());
-        new Thread(() -> {
+        executor.execute(() -> {
             while (!isFinishing()) {
                 try (Socket socket = new Socket()) {
                     long start = System.currentTimeMillis();
                     socket.connect(new InetSocketAddress(SERVER_IP, SERVER_PORT), 3000);
                     long ping = System.currentTimeMillis() - start;
-                    handler.post(() -> {
-                        tvServerStatus.setText("● Сервер ОНЛАЙН (" + ping + " мс)");
+                    mainHandler.post(() -> {
+                        tvServerStatus.setText("● ОНЛАЙН (" + ping + " мс)");
                         tvServerStatus.setTextColor(Color.parseColor("#00FF66"));
                     });
                 } catch (Exception e) {
-                    handler.post(() -> {
-                        tvServerStatus.setText(" ● Сервер запускается / выключен");
+                    mainHandler.post(() -> {
+                        tvServerStatus.setText("● Оффлайн");
                         tvServerStatus.setTextColor(Color.parseColor("#FF5555"));
                     });
                 }
-                try { Thread.sleep(10000); } catch (InterruptedException ignored) {}
+                try {
+                    Thread.sleep(10000);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
             }
-        }).start();
+        });
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show();
+        }
     }
 }
