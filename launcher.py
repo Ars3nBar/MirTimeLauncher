@@ -2,6 +2,8 @@ import os
 import sys
 import json
 import time
+import uuid
+import base64
 import socket
 import threading
 import subprocess
@@ -21,6 +23,9 @@ SITE_URL = "https://mir-time.ru"
 VK_URL = "https://vk.ru"
 DS_URL = "https://discord.gg"
 TG_URL = "https://t.me"
+
+# Сюда можно вставить прямую ссылку на архив сборки/ресурспака в формате Base64
+ENCODED_PACK_URL = ""
 
 GAME_DIR = os.path.join(os.getenv("APPDATA", os.path.expanduser("~")), ".mirtime")
 CONFIG_PATH = os.path.join(GAME_DIR, "launcher_config.json")
@@ -152,6 +157,7 @@ class MirTimeLauncher(ctk.CTk):
     def toggle_window_fullscreen(self):
         is_fs = self.attributes("-fullscreen")
         self.attributes("-fullscreen", not is_fs)
+
     def build_pages(self):
         self.pages = {}
 
@@ -248,6 +254,7 @@ class MirTimeLauncher(ctk.CTk):
             command=self.start_launch_thread
         )
         self.btn_play.grid(row=0, column=2, padx=(16, 20), pady=20)
+
         # === СТРАНИЦА 2: ИИ-АССИСТЕНТ ===
         p_ai = ctk.CTkFrame(self, corner_radius=0, fg_color="#090D16")
         p_ai.grid_columnconfigure(0, weight=1)
@@ -412,6 +419,7 @@ class MirTimeLauncher(ctk.CTk):
                 font=ctk.CTkFont(size=14, weight="bold"),
                 command=lambda u=url: webbrowser.open(u)
             ).grid(row=idx, column=0, padx=30, pady=8, sticky="ew")
+
     def select_tab(self, key):
         for k, frame in self.pages.items():
             if k == key:
@@ -508,7 +516,7 @@ class MirTimeLauncher(ctk.CTk):
             state = {"max": 1}
 
             def set_status(text):
-                self.after(0, lambda t=text: self.lbl_progress.configure(text=t))
+                self.after(0, lambda t=text: self.lbl_progress.configure(text=t, text_color="#00E5FF"))
 
             def set_max(m):
                 state["max"] = max(1, m)
@@ -543,10 +551,17 @@ class MirTimeLauncher(ctk.CTk):
             self.after(0, lambda: self.progress_bar.set(1.0))
 
             ram = self.cfg.get("ram_mb", 4096)
+            offline_uuid = str(uuid.uuid3(uuid.NAMESPACE_DNS, f"OfflinePlayer:{username}"))
+
+            java_exe = mclib.runtime.get_executable_path("java-runtime-delta", GAME_DIR)
+            if not java_exe or not os.path.exists(java_exe):
+                java_exe = "java"
+
             options = {
                 "username": username,
-                "uuid": "00000000-0000-0000-0000-000000000000",
-                "token": "0",
+                "uuid": offline_uuid,
+                "token": offline_uuid.replace("-", ""),
+                "executablePath": java_exe,
                 "jvmArguments": [
                     f"-Xmx{ram}M",
                     f"-Xms{min(2048, ram)}M",
@@ -555,15 +570,19 @@ class MirTimeLauncher(ctk.CTk):
                 ]
             }
 
-            if self.cfg.get("auto_connect", True):
-                options["server"] = SERVER_IP
-                options["port"] = str(SERVER_PORT)
-
             cmd = mclib.command.get_minecraft_command(target_version, GAME_DIR, options)
+
+            if self.cfg.get("auto_connect", True):
+                cmd.extend(["--quickPlayMultiplayer", f"{SERVER_IP}:{SERVER_PORT}"])
+
             if self.cfg.get("fullscreen_game", False):
                 cmd.append("--fullscreen")
 
-            subprocess.Popen(cmd, cwd=GAME_DIR)
+            log_path = os.path.join(GAME_DIR, "last_launch.log")
+            log_file = open(log_path, "w", encoding="utf-8")
+            creation_flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            subprocess.Popen(cmd, cwd=GAME_DIR, stdout=log_file, stderr=subprocess.STDOUT, creationflags=creation_flags)
+
             set_status("Игра запущена! Приятной игры на Mir-Time!")
         except Exception as ex:
             self.after(0, lambda err=str(ex): self.lbl_progress.configure(text=f"Ошибка: {err[:60]}", text_color="#FF5555"))
