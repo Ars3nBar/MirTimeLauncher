@@ -1,0 +1,279 @@
+<!-- Сохранить как: android/app/src/main/AndroidManifest.xml -->
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <queries>
+        <package android:name="net.kdt.pojavlaunch" />
+        <package android:name="com.movtery.zalithlauncher" />
+        <package android:name="com.tungsten.fcl" />
+    </queries>
+
+    <приложение
+        android:allowBackup="true"
+        android:label="MirTime Launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Material3.Dark.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+
+<!-- ========================================== -->
+<!-- Сохранить как: android/app/src/main/res/layout/activity_main.xml -->
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#090D16"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#0D1322"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView>
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⚡ MIR-TIME"
+            android:textColor="#00E5FF"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView>
+            android:id="@+id/tvServerStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text=" ● Проверка сервера mc.mir-time.ru..."
+            android:textColor="#FFD700"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <Кнопка>
+            android:id="@+id/btnTabPlay"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:backgroundTint="#0055FF"
+            android:text="Играть"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <Кнопка>
+            android:id="@+id/btnTabAi"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:backgroundTint="#152038"
+            android:text="ИИ-Чат"
+            android:textColor="#B0C4DE"
+            android:textSize="12sp" />
+
+        <Кнопка>
+            android:id="@+id/btnTabLinks"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:backgroundTint="#152038"
+            android:text="Ссылки"
+            android:textColor="#B0C4DE"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- ВКЛАДКА 1: ИГРАТЬ -->
+    <ScrollView>
+        android:id="@+id/pagePlay"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background место0F172A"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView>
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🔥 АКТУАЛЬНОЕ ОБНОВЛЕНИЕ СЕЗОНА:"
+                android:textColor="#00E5FF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView>
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="1. Скупщик (/buyer) обновлён: 48 ресурсов и авто-скупка.\n2. На don.mir-time.ru привилегии от 9 ₽ навсегда!\n3. Новая статистика (/stats) и Топ-10 PvP-игроков."
+                android:textColor="#CBD5E1"
+                android:textSize="13sp" />
+
+            <EditText>
+                android:id="@+id/etNickname"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="20dp"
+                android:background="#090D16"
+                android:hint="Ваш игровой ник"
+                android:paddingHorizontal="12dp"
+                android:text="Player"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#4E658A" />
+
+            <TextView>
+                android:id="@+id/tvRamLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Выделено ОЗУ: 2048 МБ"
+                android:textColor="#00E5FF"
+                android:textSize="13sp" />
+
+            <SeekBar>
+                android:id="@+id/sbRam"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:max="6144"
+                android:progress="2048" />
+
+            <TextView>
+                android:id="@+id/tvProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Готовы к запуску Mir-Time 1.21.4"
+                android:textColor="#94A3B8"
+                android:textSize="12sp" />
+
+            <Кнопка>
+                android:id="@+id/btnPlay"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="12dp"
+                android:backgroundTint="#0055FF"
+                android:text="▶ ИГРАТЬ НА MIR-TIME"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ВКЛАДКА 2: ИИ-АССИСТЕНТ -->
+    <LinearLayout
+        android:id="@+id/pageAi"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:background="#0D1322"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <ScrollView>
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <TextView>
+                android:id="@+id/tvAiChat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🤖 MirTime AI: Привет! Спроси про команду (/buyer, /stats), FPS или донат!\n\n"
+                android:textColor="#E2E8F0"
+                android:textSize="13sp" />
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <EditText>
+                android:id="@+id/etAiInput"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="#090D16"
+                android:hint="Вопрос ИИ..."
+                android:paddingHorizontal="10dp"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#4E658A" />
+
+            <Кнопка>
+                android:id="@+id/btnAiSend"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:backgroundTint="#0055FF"
+                android:text="Спросить"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ВКЛАДКА 3: ССЫЛКИ -->
+    <LinearLayout
+        android:id="@+id/pageLinks"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:background="#0D1322"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <Кнопка>
+            android:id="@+id/btnSite"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:backgroundTint="#00C853"
+            android:text="🛒 Сайт автодоната (mir-time.ru)"
+            android:textColor="#FFFFFF" />
+
+        <Кнопка>
+            android:id="@+id/btnVk"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#0055FF"
+            android:text="💬 Группа ВКонтакте"
+            android:textColor="#FFFFFF" />
+
+        <Кнопка>
+            android:id="@+id/btnTg"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint мн. 0088CC"
+            android:text="✈ Telegram- нь новости"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+</LinearLayout>
